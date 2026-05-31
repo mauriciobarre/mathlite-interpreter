@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MathLite IDE</title>
+<style>
+  :root {
+    --blue:#185FA5; --blue-light:#E6F1FB; --blue-mid:#B5D4F4;
+    --green:#3B6D11; --green-bg:#EAF3DE;
+    --amber:#854F0B; --amber-bg:#FAEEDA;
+    --red:#A32D2D; --red-bg:#FCEBEB;
+    --pink:#993556; --pink-bg:#FBEAF0;
+    --gray:#5F5E5A; --gray-bg:#F1EFE8; --gray-line:#D3D1C7;
+    --dark:#1e1e2e; --code-fg:#cdd6f4;
+    --bg:#F8F7F4; --white:#ffffff; --text:#2C2C2A;
+    --radius:8px; --radius-sm:5px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+       font-size:13px;color:var(--text);background:var(--bg);
+       height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+  /* ── Navbar ── */
+  .navbar{background:var(--white);border-bottom:1px solid var(--gray-line);
+          padding:0 20px;height:48px;display:flex;align-items:center;
+          justify-content:space-between;flex-shrink:0;}
+  .logo{font-size:18px;font-weight:700;color:var(--text);}
+  .logo span{color:var(--blue);}
+  .nav-right{display:flex;align-items:center;gap:10px;}
+  .badge{font-size:11px;padding:3px 10px;border-radius:20px;
+         background:var(--blue-light);color:var(--blue);font-weight:500;}
+  .status-dot{width:8px;height:8px;border-radius:50%;background:#ccc;}
+  .status-dot.ok{background:var(--green);}
+
+  /* ── Main ── */
+  .main{display:flex;flex:1;overflow:hidden;}
+
+  /* ── Panel izquierdo ── */
+  .left-panel{width:45%;border-right:1px solid var(--gray-line);
+              display:flex;flex-direction:column;}
+  .panel-header{padding:8px 14px;border-bottom:1px solid var(--gray-line);
+                font-size:11px;font-weight:600;color:var(--gray);
+                background:var(--gray-bg);display:flex;
+                justify-content:space-between;align-items:center;}
+
+  /* ── Editor con números de línea ── */
+  .editor-container{flex:1;display:flex;overflow:hidden;background:var(--dark);min-height:0;}
+  .line-numbers{padding:14px 8px 14px 12px;background:#181825;
+                color:#6c7086;font-family:'Courier New',monospace;
+                font-size:13px;line-height:1.7;text-align:right;
+                user-select:none;min-width:44px;overflow:hidden;
+                border-right:1px solid #313244;flex-shrink:0;}
+  #editor{flex:1;background:var(--dark);color:var(--code-fg);
+          font-family:'Courier New',monospace;font-size:13px;
+          padding:14px 14px 14px 10px;border:none;resize:none;
+          outline:none;line-height:1.7;overflow-y:auto;
+          white-space:pre;tab-size:2;}
+
+  .btn-run{margin:10px;padding:9px;background:var(--blue);color:white;
+           border:none;border-radius:var(--radius);font-size:13px;
+           font-weight:600;cursor:pointer;display:flex;
+           align-items:center;justify-content:center;gap:6px;}
+  .btn-run:hover{background:#1450891;}
+  .btn-run:disabled{background:var(--gray);cursor:not-allowed;}
+
+  /* ── Botón guardar ── */
+  .btn-save{margin:-4px 10px 10px;padding:6px;background:transparent;
+            color:var(--blue);border:1px solid var(--blue);
+            border-radius:var(--radius);font-size:12px;font-weight:600;
+            cursor:pointer;display:none;align-items:center;
+            justify-content:center;gap:5px;}
+  .btn-save:hover{background:var(--blue-light);}
+  .btn-save.show{display:flex;}
+
+  .output-wrap{border-top:1px solid var(--gray-line);max-height:150px;overflow-y:auto;}
+  .output-line{font-family:monospace;font-size:12px;padding:2px 14px;color:var(--green);}
+  .output-empty{padding:10px 14px;color:var(--gray);font-size:12px;}
+
+  /* ── Panel derecho ── */
+  .right-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+  .tabs{display:flex;border-bottom:1px solid var(--gray-line);
+        background:var(--gray-bg);flex-shrink:0;}
+  .tab{padding:10px 16px;font-size:12px;font-weight:500;cursor:pointer;
+       color:var(--gray);border-bottom:2px solid transparent;white-space:nowrap;}
+  .tab.active{color:var(--blue);border-bottom-color:var(--blue);background:var(--white);}
+  .tab:hover:not(.active){color:var(--text);}
+  .pane{display:none;flex:1;overflow-y:auto;padding:14px;}
+  .pane.show{display:block;}
+
+  /* ── Tokens ── */
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th{background:var(--blue-light);padding:7px 10px;text-align:left;
+     font-weight:600;color:var(--blue);border-bottom:1px solid var(--gray-line);
+     position:sticky;top:0;}
+  td{padding:6px 10px;border-bottom:1px solid var(--gray-line);font-family:monospace;}
+  tr:nth-child(even){background:var(--gray-bg);}
+  tr:hover{background:var(--blue-light);}
+
+  /* ── AST ── */
+  #ast-wrap{overflow:auto;min-height:300px;background:var(--white);
+            border:1px solid var(--gray-line);border-radius:var(--radius);}
+
+  /* ── Diagnósticos ── */
+  .diag-section{margin-bottom:16px;}
+  .diag-title{font-size:11px;font-weight:600;color:var(--gray);
+              margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;}
+  .err-row{display:flex;gap:8px;padding:8px 10px;border-radius:var(--radius-sm);
+           margin-bottom:4px;align-items:flex-start;font-size:12px;}
+  .err-lex{background:var(--amber-bg);border-left:3px solid var(--amber);}
+  .err-syn{background:var(--red-bg);border-left:3px solid var(--red);}
+  .err-sem{background:var(--pink-bg);border-left:3px solid var(--pink);}
+  .err-exe{background:var(--blue-light);border-left:3px solid var(--blue);}
+  .err-ok{background:var(--green-bg);border-left:3px solid var(--green);color:var(--green);}
+  .err-msg{flex:1;line-height:1.4;}
+  .ebadge{font-size:10px;padding:2px 7px;border-radius:20px;font-weight:600;white-space:nowrap;}
+  .ebadge-lex{background:var(--amber-bg);color:var(--amber);}
+  .ebadge-syn{background:var(--red-bg);color:var(--red);}
+  .ebadge-sem{background:var(--pink-bg);color:var(--pink);}
+  .ebadge-exe{background:var(--blue-light);color:var(--blue);}
+
+  /* ── Pruebas ── */
+  .pruebas-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px;}
+  .pstat{border-radius:var(--radius);padding:10px 8px;text-align:center;}
+  .pstat-num{font-size:20px;font-weight:700;}
+  .pstat-lbl{font-size:10px;margin-top:2px;}
+  .cats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+  .cat-btn{padding:4px 12px;font-size:11px;border:1px solid var(--gray-line);
+           border-radius:20px;cursor:pointer;background:var(--white);color:var(--gray);}
+  .cat-btn.active{background:var(--blue);color:white;border-color:var(--blue);}
+  .caso{border:1px solid var(--gray-line);border-radius:var(--radius);
+        background:var(--white);margin-bottom:8px;overflow:hidden;}
+  .caso-hdr{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;}
+  .caso-hdr:hover{background:var(--gray-bg);}
+  .caso-num{font-size:11px;color:var(--gray);min-width:24px;font-weight:600;}
+  .caso-name{flex:1;font-weight:500;font-size:13px;}
+  .cbadge{font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600;}
+  .cb-valido{background:var(--green-bg);color:var(--green);}
+  .cb-lexico{background:var(--amber-bg);color:var(--amber);}
+  .cb-sintactico{background:var(--red-bg);color:var(--red);}
+  .cb-semantico{background:var(--pink-bg);color:var(--pink);}
+  .cb-ejecucion{background:var(--blue-light);color:var(--blue);}
+  .estado-badge{font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600;}
+  .est-ok{background:var(--green-bg);color:var(--green);}
+  .est-fail{background:var(--red-bg);color:var(--red);}
+  .chevron{font-size:12px;color:var(--gray);transition:transform .2s;}
+  .chevron.open{transform:rotate(180deg);}
+  .caso-body{display:none;border-top:1px solid var(--gray-line);
+             padding:12px 14px;background:var(--gray-bg);}
+  .caso-body.show{display:block;}
+  .code-pre{background:var(--dark);color:var(--code-fg);font-family:monospace;
+            font-size:11px;padding:10px 12px;border-radius:var(--radius-sm);
+            margin:6px 0 8px;white-space:pre;line-height:1.6;overflow-x:auto;}
+  .res-row{display:flex;gap:8px;font-size:12px;margin-top:4px;}
+  .res-lbl{color:var(--gray);font-weight:600;min-width:110px;}
+  .res-val{font-family:monospace;}
+  .btn-run-one{margin-top:10px;padding:5px 14px;background:var(--blue);
+               color:white;border:none;border-radius:var(--radius-sm);
+               font-size:11px;font-weight:600;cursor:pointer;}
+  .btn-run-one:disabled{background:var(--gray);cursor:not-allowed;}
+
+  /* ── Panel resultado de prueba ── */
+  .caso-resultado{display:none;border-top:1px solid var(--gray-line);background:var(--white);}
+  .caso-resultado.show{display:block;}
+  .res-tabs{display:flex;border-bottom:1px solid var(--gray-line);background:var(--gray-bg);}
+  .res-tab{padding:6px 12px;font-size:11px;font-weight:500;cursor:pointer;
+           color:var(--gray);border-bottom:2px solid transparent;}
+  .res-tab.active{color:var(--blue);border-bottom-color:var(--blue);background:var(--white);}
+  .res-pane{display:none;padding:10px 12px;max-height:200px;overflow-y:auto;}
+  .res-pane.show{display:block;}
+  .res-ast-wrap{overflow:auto;background:var(--white);min-height:100px;}
+
+  /* ── Historial ── */
+  .hist-row{display:flex;justify-content:space-between;align-items:center;
+            padding:8px 12px;border-bottom:1px solid var(--gray-line);
+            font-size:12px;gap:10px;}
+  .hist-row:hover{background:var(--gray-bg);}
+  .hist-icon{font-size:14px;flex-shrink:0;}
+  .hist-code{font-family:monospace;color:var(--text);flex:1;
+             white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hist-time{color:var(--gray);white-space:nowrap;font-size:11px;}
+  .hist-badge{font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600;}
+  .hb-ok{background:var(--green-bg);color:var(--green);}
+  .hb-err{background:var(--red-bg);color:var(--red);}
+
+  /* ── Utilidades ── */
+  .spinner{display:inline-block;width:14px;height:14px;
+           border:2px solid rgba(255,255,255,0.3);border-top-color:white;
+           border-radius:50%;animation:spin .6s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .empty-msg{padding:20px;text-align:center;color:var(--gray);font-size:12px;}
+  .mini-table table{font-size:11px;}
+  .mini-table th{font-size:11px;padding:5px 8px;}
+  .mini-table td{padding:4px 8px;}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <span class="logo">Math<span>Lite</span> IDE</span>
+  <div class="nav-right">
+    <span class="badge">Python · Flask</span>
+    <span id="firebase-dot" class="status-dot" title="MongoDB desconectado"></span>
+  </div>
+</nav>
+
+<div class="main">
+  <!-- ── Panel izquierdo ── -->
+  <div class="left-panel">
+    <div class="panel-header">
+      <span>Editor de código — MathLite</span>
+      <span id="line-col" style="font-family:monospace">Ln 1, Col 1</span>
+    </div>
+    <div class="editor-container">
+      <div class="line-numbers" id="line-numbers"></div>
+      <textarea id="editor" spellcheck="false" placeholder="-- Escribe tu código MathLite aquí
+let x = 10
+let y = 5
+print(x + y)"></textarea>
+    </div>
+    <button class="btn-run" id="btn-run" onclick="ejecutar()">
+      <span>▶</span><span id="btn-txt">Ejecutar</span>
+    </button>
+    <button class="btn-save" id="btn-save" onclick="guardarEjecucion()">
+      💾 Guardar en historial
+    </button>
+    <div class="panel-header">Salida</div>
+    <div class="output-wrap" id="output-wrap">
+      <div class="output-empty">La salida aparecerá aquí...</div>
+    </div>
+  </div>
+
+  <!-- ── Panel derecho ── -->
+  <div class="right-panel">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('tokens',this)">Tokens</div>
+      <div class="tab" onclick="switchTab('ast',this)">AST</div>
+      <div class="tab" onclick="switchTab('diagnosticos',this)">Diagnósticos</div>
+      <div class="tab" onclick="switchTab('pruebas',this)">Pruebas</div>
+      <div class="tab" onclick="switchTab('historial',this)">Historial DB</div>
+    </div>
+
+    <div id="pane-tokens" class="pane show">
+      <div id="tokens-content"><div class="empty-msg">Ejecuta un programa para ver los tokens.</div></div>
+    </div>
+
+    <div id="pane-ast" class="pane">
+      <div id="ast-wrap"><div class="empty-msg" style="padding:40px">Ejecuta un programa para ver el árbol AST.</div></div>
+    </div>
+
+    <div id="pane-diagnosticos" class="pane">
+      <div id="diag-content"><div class="empty-msg">Ejecuta un programa para ver los diagnósticos.</div></div>
+    </div>
+
+    <div id="pane-pruebas" class="pane">
+      <div class="pruebas-stats" id="pruebas-stats" style="display:none"></div>
+      <div class="cats">
+        <button class="cat-btn active" onclick="filtrarCasos('todas',this)">Todas</button>
+        <button class="cat-btn" onclick="filtrarCasos('Válido',this)">Válidos</button>
+        <button class="cat-btn" onclick="filtrarCasos('Léxico',this)">Léxicos</button>
+        <button class="cat-btn" onclick="filtrarCasos('Sintáctico',this)">Sintácticos</button>
+        <button class="cat-btn" onclick="filtrarCasos('Semántico',this)">Semánticos</button>
+        <button class="cat-btn" onclick="filtrarCasos('Ejecución',this)">Ejecución</button>
+      </div>
+      <div id="lista-casos"><div class="empty-msg">Cargando casos de prueba...</div></div>
+    </div>
+
+    <div id="pane-historial" class="pane">
+      <div id="historial-content"><div class="empty-msg">Cargando historial...</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+// ESTADO GLOBAL
+// ════════════════════════════════════════════════════════════════
+let todosLosCasos = [];
+let estadosCasos  = {};
+let filtroActual  = 'todas';
+let ultimaEjecucion = null;
+
+// ════════════════════════════════════════════════════════════════
+// TABS
+// ════════════════════════════════════════════════════════════════
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('show'));
+  el.classList.add('active');
+  document.getElementById('pane-' + name).classList.add('show');
+  if (name === 'historial') cargarHistorial();
+}
+
+// ════════════════════════════════════════════════════════════════
+// EDITOR — numeración de líneas
+// ════════════════════════════════════════════════════════════════
+const editorEl = document.getElementById('editor');
+const lineNumEl = document.getElementById('line-numbers');
+
+function updateLineNumbers() {
+  const lines = editorEl.value.split('\n').length;
+  lineNumEl.innerHTML = '';
+  for (let i = 1; i <= lines; i++) {
+    const span = document.createElement('div');
+    span.textContent = i;
+    lineNumEl.appendChild(span);
+  }
+  lineNumEl.scrollTop = editorEl.scrollTop;
+}
+
+function updateLineCol() {
+  const txt = editorEl.value.substring(0, editorEl.selectionStart);
+  const lines = txt.split('\n');
+  document.getElementById('line-col').textContent =
+    `Ln ${lines.length}, Col ${lines[lines.length-1].length + 1}`;
+  updateLineNumbers();
+}
+
+editorEl.addEventListener('input',  updateLineNumbers);
+editorEl.addEventListener('keyup',  updateLineCol);
+editorEl.addEventListener('click',  updateLineCol);
+editorEl.addEventListener('scroll', () => { lineNumEl.scrollTop = editorEl.scrollTop; });
+
+// Tab key en editor
+editorEl.addEventListener('keydown', e => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = editorEl.selectionStart, end = editorEl.selectionEnd;
+    editorEl.value = editorEl.value.substring(0,s) + '  ' + editorEl.value.substring(end);
+    editorEl.selectionStart = editorEl.selectionEnd = s + 2;
+    updateLineNumbers();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') ejecutar();
+});
+
+// ════════════════════════════════════════════════════════════════
+// EJECUTAR
+// ════════════════════════════════════════════════════════════════
+async function ejecutar() {
+  const codigo = editorEl.value.trim();
+  if (!codigo) return;
+  const btn = document.getElementById('btn-run');
+  btn.disabled = true;
+  document.getElementById('btn-txt').innerHTML = '<span class="spinner"></span> Ejecutando...';
+  document.getElementById('btn-save').classList.remove('show');
+
+  try {
+    const resp = await fetch('/ejecutar', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ codigo })
+    });
+    const data = await resp.json();
+    ultimaEjecucion = { codigo, data };
+    renderTokens(data.tokens || []);
+    renderAST(data.ast, 'ast-wrap');
+    renderDiagnosticos(data);
+    renderSalida(data.salida || [], data);
+    if (data.guardado_en_db) document.getElementById('firebase-dot').classList.add('ok');
+    document.getElementById('btn-save').classList.add('show');
+  } catch(e) {
+    renderSalida([], null, 'Error de conexión: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    document.getElementById('btn-txt').textContent = 'Ejecutar';
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+// GUARDAR MANUALMENTE EN HISTORIAL
+// ════════════════════════════════════════════════════════════════
+async function guardarEjecucion() {
+  if (!ultimaEjecucion) return;
+  const btn = document.getElementById('btn-save');
+  btn.textContent = '⏳ Guardando...'; btn.disabled = true;
+  try {
+    await fetch('/guardar', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ codigo: ultimaEjecucion.codigo, tipo: 'manual', ...ultimaEjecucion.data })
+    });
+    btn.textContent = '✓ Guardado';
+    document.getElementById('firebase-dot').classList.add('ok');
+    setTimeout(() => { btn.textContent = '💾 Guardar en historial'; btn.disabled = false; }, 2000);
+  } catch(e) {
+    btn.textContent = '💾 Guardar en historial'; btn.disabled = false;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+// RENDER SALIDA
+// ════════════════════════════════════════════════════════════════
+function renderSalida(lineas, data, err) {
+  const wrap = document.getElementById('output-wrap');
+  wrap.innerHTML = '';
+  const todosErr = data ? [
+    ...(data.errores_lexicos||[]), ...(data.errores_sintacticos||[]),
+    ...(data.errores_semanticos||[]), ...(data.errores_ejecucion||[])
+  ] : [];
+
+  if (err) {
+    wrap.innerHTML = `<div class="err-row err-exe" style="margin:8px"><span class="err-msg">${err}</span></div>`;
+    return;
+  }
+  if (todosErr.length > 0 && lineas.length === 0) {
+    todosErr.forEach(e => {
+      wrap.innerHTML += `<div class="err-row err-syn" style="margin:4px 8px"><span class="err-msg">${escHtml(e)}</span></div>`;
+    });
+    return;
+  }
+  if (lineas.length === 0) {
+    wrap.innerHTML = '<div class="output-empty">Sin salida — no hay llamadas print().</div>';
+    return;
+  }
+  lineas.forEach(l => {
+    const d = document.createElement('div');
+    d.className = 'output-line';
+    d.textContent = '>> ' + l;
+    wrap.appendChild(d);
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+// RENDER TOKENS
+// ════════════════════════════════════════════════════════════════
+function buildTokensHTML(tokens) {
+  if (!tokens || !tokens.length) return '<div class="empty-msg">No se generaron tokens.</div>';
+  let html = `<table><thead><tr><th>#</th><th>Tipo</th><th>Lexema</th><th>Línea</th><th>Col</th></tr></thead><tbody>`;
+  tokens.forEach((t,i) => {
+    html += `<tr><td>${i+1}</td><td>${t.tipo}</td><td>${escHtml(String(t.lexema))}</td><td>${t.linea}</td><td>${t.columna}</td></tr>`;
+  });
+  return html + '</tbody></table>';
+}
+
+function renderTokens(tokens) {
+  document.getElementById('tokens-content').innerHTML = buildTokensHTML(tokens);
+}
+
+// ════════════════════════════════════════════════════════════════
+// AST — layout Reingold-Tilford simplificado
+// ════════════════════════════════════════════════════════════════
+const NW=96, NH=42, NRX=9, LH=85, HGAP=18;
+
+const NODE_COLORS = {
+  Program:  {fill:'#E6F1FB',stroke:'#185FA5',text:'#0C447C'},
+  Assign:   {fill:'#E6F1FB',stroke:'#185FA5',text:'#0C447C'},
+  FuncDef:  {fill:'#EEEDFE',stroke:'#534AB7',text:'#3C3489'},
+  FuncCall: {fill:'#E1F5EE',stroke:'#0F6E56',text:'#085041'},
+  Print:    {fill:'#E1F5EE',stroke:'#0F6E56',text:'#085041'},
+  If:       {fill:'#FBEAF0',stroke:'#993556',text:'#72243E'},
+  While:    {fill:'#FBEAF0',stroke:'#993556',text:'#72243E'},
+  Return:   {fill:'#FAEEDA',stroke:'#854F0B',text:'#633806'},
+  BinOp:    {fill:'#FAECE7',stroke:'#993C1D',text:'#712B13'},
+  Unary:    {fill:'#FAECE7',stroke:'#993C1D',text:'#712B13'},
+  Variable: {fill:'#EAF3DE',stroke:'#3B6D11',text:'#27500A'},
+  Number:   {fill:'#EAF3DE',stroke:'#3B6D11',text:'#27500A'},
+  String:   {fill:'#EAF3DE',stroke:'#3B6D11',text:'#27500A'},
+  Boolean:  {fill:'#EAF3DE',stroke:'#3B6D11',text:'#27500A'},
+  Block:    {fill:'#F1EFE8',stroke:'#5F5E5A',text:'#444441'},
+  Input:    {fill:'#F1EFE8',stroke:'#5F5E5A',text:'#444441'},
+};
+
+// Paso 1: calcular el ancho mínimo de cada subárbol
+function calcWidth(node) {
+  if (!node) return 0;
+  const kids = (node.hijos||[]).filter(Boolean);
+  if (!kids.length) { node._w = NW + HGAP; return node._w; }
+  node._kids = kids.map(k => { calcWidth(k); return k; });
+  node._w = Math.max(NW + HGAP, node._kids.reduce((s,k) => s + k._w, 0));
+  return node._w;
+}
+
+// Paso 2: asignar coordenadas X e Y absolutas
+function assignCoords(node, xLeft, depth) {
+  if (!node) return;
+  node.x = xLeft + node._w / 2;
+  node.y = depth * LH + 50;
+  let cx = xLeft;
+  (node._kids||[]).forEach(k => {
+    assignCoords(k, cx, depth + 1);
+    cx += k._w;
+  });
+}
+
+function renderAST(astData, wrapId) {
+  const wrap = document.getElementById(wrapId);
+  if (!astData) {
+    wrap.innerHTML = '<div class="empty-msg" style="padding:30px">No se generó AST (hay errores léxicos o sintácticos).</div>';
+    return;
+  }
+
+  calcWidth(astData);
+  assignCoords(astData, 0, 0);
+
+  // Calcular dimensiones
+  let maxX = 0, maxY = 0;
+  function bounds(n) {
+    if (!n) return;
+    maxX = Math.max(maxX, n.x + NW/2 + 20);
+    maxY = Math.max(maxY, n.y + NH/2 + 30);
+    (n._kids||[]).forEach(bounds);
+  }
+  bounds(astData);
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('width', maxX);
+  svg.setAttribute('height', maxY);
+
+  const defs = document.createElementNS(svgNS, 'defs');
+  defs.innerHTML = `<marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+    <path d="M0,0 L0,6 L8,3 z" fill="#B4B2A9"/></marker>`;
+  svg.appendChild(defs);
+
+  // Dibujar líneas primero (quedan detrás de los nodos)
+  function drawEdges(n) {
+    if (!n) return;
+    (n._kids||[]).forEach(ch => {
+      const line = document.createElementNS(svgNS, 'line');
+      line.setAttribute('x1', n.x);   line.setAttribute('y1', n.y + NH/2);
+      line.setAttribute('x2', ch.x);  line.setAttribute('y2', ch.y - NH/2);
+      line.setAttribute('stroke', '#B4B2A9');
+      line.setAttribute('stroke-width', '1.5');
+      line.setAttribute('marker-end', 'url(#arr)');
+      svg.appendChild(line);
+      drawEdges(ch);
+    });
+  }
+
+  // Dibujar nodos encima
+  function drawNodes(n) {
+    if (!n) return;
+    (n._kids||[]).forEach(drawNodes);
+    const c = NODE_COLORS[n.tipo] || NODE_COLORS.Block;
+    const rect = document.createElementNS(svgNS, 'rect');
+    rect.setAttribute('x', n.x - NW/2); rect.setAttribute('y', n.y - NH/2);
+    rect.setAttribute('width', NW);      rect.setAttribute('height', NH);
+    rect.setAttribute('rx', NRX);        rect.setAttribute('fill', c.fill);
+    rect.setAttribute('stroke', c.stroke); rect.setAttribute('stroke-width', '1.5');
+    svg.appendChild(rect);
+
+    const label = (n.label || n.tipo);
+    const parts = label.split('\n');
+    parts.forEach((ln, i) => {
+      const t = document.createElementNS(svgNS, 'text');
+      const offset = parts.length === 1 ? 0 : (i === 0 ? -9 : 9);
+      t.setAttribute('x', n.x); t.setAttribute('y', n.y + 4 + offset);
+      t.setAttribute('text-anchor', 'middle'); t.setAttribute('fill', c.text);
+      t.setAttribute('font-size', i===0?'11':'10');
+      t.setAttribute('font-weight', i===0?'600':'400');
+      t.setAttribute('font-family', 'monospace');
+      const short = ln.length > 13 ? ln.substring(0,12)+'…' : ln;
+      t.textContent = short;
+      svg.appendChild(t);
+    });
+  }
+
+  drawEdges(astData);
+  drawNodes(astData);
+  wrap.innerHTML = '';
+  wrap.appendChild(svg);
+}
+
+// ════════════════════════════════════════════════════════════════
+// RENDER DIAGNÓSTICOS
+// ════════════════════════════════════════════════════════════════
+function buildDiagHTML(data) {
+  const secciones = [
+    {key:'errores_lexicos',    titulo:'Errores léxicos',     cls:'err-lex', badge:'ebadge-lex', label:'Léxico'},
+    {key:'errores_sintacticos',titulo:'Errores sintácticos', cls:'err-syn', badge:'ebadge-syn', label:'Sintáctico'},
+    {key:'errores_semanticos', titulo:'Errores semánticos',  cls:'err-sem', badge:'ebadge-sem', label:'Semántico'},
+    {key:'errores_ejecucion',  titulo:'Errores de ejecución',cls:'err-exe', badge:'ebadge-exe', label:'Ejecución'},
+  ];
+  let html = '';
+  secciones.forEach(s => {
+    const errs = data[s.key] || [];
+    html += `<div class="diag-section"><div class="diag-title">${s.titulo} (${errs.length})</div>`;
+    if (!errs.length) {
+      html += `<div class="err-row err-ok">✓ Sin ${s.titulo.toLowerCase()}</div>`;
+    } else {
+      errs.forEach(e => {
+        html += `<div class="err-row ${s.cls}">
+          <span class="ebadge ${s.badge}">${s.label}</span>
+          <span class="err-msg">${escHtml(e)}</span></div>`;
+      });
+    }
+    html += '</div>';
+  });
+  return html;
+}
+
+function renderDiagnosticos(data) {
+  document.getElementById('diag-content').innerHTML = buildDiagHTML(data);
+}
+
+// ════════════════════════════════════════════════════════════════
+// PRUEBAS
+// ════════════════════════════════════════════════════════════════
+async function cargarCasos() {
+  try {
+    const resp = await fetch('/pruebas');
+    const data = await resp.json();
+    todosLosCasos = data.casos || [];
+    todosLosCasos.forEach(c => { estadosCasos[c.n] = null; }); // null = sin ejecutar
+    renderCasos(filtroActual);
+    renderStats();
+    document.getElementById('pruebas-stats').style.display = 'grid';
+  } catch(e) {
+    document.getElementById('lista-casos').innerHTML =
+      '<div class="empty-msg">No se pudieron cargar los casos.</div>';
+  }
+}
+
+const CAT_CLS = {
+  'Válido':'cb-valido','Léxico':'cb-lexico',
+  'Sintáctico':'cb-sintactico','Semántico':'cb-semantico','Ejecución':'cb-ejecucion'
+};
+
+function renderCasos(filtro) {
+  filtroActual = filtro;
+  const lista = document.getElementById('lista-casos');
+  const visible = filtro === 'todas' ? todosLosCasos : todosLosCasos.filter(c => c.categoria === filtro);
+  if (!visible.length) { lista.innerHTML = '<div class="empty-msg">No hay casos en esta categoría.</div>'; return; }
+
+  lista.innerHTML = visible.map(c => {
+    const st = estadosCasos[c.n];
+    // Sin estado hasta que se ejecute
+    const stBadge = st === 'ok'
+      ? `<span class="estado-badge est-ok">OK ✓</span>`
+      : st === 'fail'
+      ? `<span class="estado-badge est-fail">FALLO</span>`
+      : '';
+    const catCls = CAT_CLS[c.categoria] || 'cb-valido';
+    const tieneError = 'esperado_error' in c;
+    const esp = tieneError ? (c.esperado_error||'') : (c.esperado||'');
+
+    return `<div class="caso" id="caso-${c.n}">
+      <div class="caso-hdr" onclick="toggleCaso(${c.n})">
+        <span class="caso-num">#${c.n}</span>
+        <span class="caso-name">${c.nombre}</span>
+        <span class="cbadge ${catCls}">${c.categoria}</span>
+        <span id="est-${c.n}">${stBadge}</span>
+        <span class="chevron" id="chev-${c.n}">⌄</span>
+      </div>
+      <div class="caso-body" id="body-${c.n}">
+        <div style="font-size:11px;font-weight:600;color:var(--gray);margin-bottom:4px">Código</div>
+        <div class="code-pre">${escHtml(c.codigo)}</div>
+        <div class="res-row">
+          <span class="res-lbl">${tieneError?'Error esperado:':'Resultado esperado:'}</span>
+          <span class="res-val" style="color:${tieneError?'var(--red)':'var(--green)'}">${escHtml(esp)}</span>
+        </div>
+        <button class="btn-run-one" id="btn-${c.n}" onclick="ejecutarCaso(${c.n})">▶ Ejecutar</button>
+      </div>
+      <div class="caso-resultado" id="resblock-${c.n}">
+        <div class="res-tabs">
+          <div class="res-tab active" onclick="switchResTab(${c.n},'tokens',this)">Tokens</div>
+          <div class="res-tab" onclick="switchResTab(${c.n},'ast',this)">AST</div>
+          <div class="res-tab" onclick="switchResTab(${c.n},'diag',this)">Diagnósticos</div>
+          <div class="res-tab" onclick="switchResTab(${c.n},'salida',this)">Salida</div>
+        </div>
+        <div class="res-pane show" id="rpane-${c.n}-tokens"></div>
+        <div class="res-pane" id="rpane-${c.n}-ast"><div class="res-ast-wrap" id="rast-${c.n}"></div></div>
+        <div class="res-pane" id="rpane-${c.n}-diag"></div>
+        <div class="res-pane" id="rpane-${c.n}-salida"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function switchResTab(n, name, el) {
+  const block = document.getElementById('resblock-'+n);
+  block.querySelectorAll('.res-tab').forEach(t => t.classList.remove('active'));
+  block.querySelectorAll('.res-pane').forEach(p => p.classList.remove('show'));
+  el.classList.add('active');
+  document.getElementById(`rpane-${n}-${name}`).classList.add('show');
+}
+
+function toggleCaso(n) {
+  document.getElementById('body-'+n).classList.toggle('show');
+  document.getElementById('chev-'+n).classList.toggle('open');
+}
+
+async function ejecutarCaso(n) {
+  const caso = todosLosCasos.find(c => c.n === n);
+  if (!caso) return;
+  const btn = document.getElementById('btn-'+n);
+  btn.disabled = true; btn.textContent = '⏳ Ejecutando...';
+
+  try {
+    const body = { codigo: caso.codigo };
+    if ('esperado_error' in caso) body.esperado_error = caso.esperado_error;
+    if ('esperado' in caso)       body.esperado       = caso.esperado;
+
+    const resp = await fetch(`/pruebas/ejecutar/${n}`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    const data = await resp.json();
+    estadosCasos[n] = data.paso ? 'ok' : 'fail';
+
+    // Actualizar badge de estado
+    const estEl = document.getElementById('est-'+n);
+    estEl.innerHTML = data.paso
+      ? `<span class="estado-badge est-ok">OK ✓</span>`
+      : `<span class="estado-badge est-fail">FALLO</span>`;
+
+    // Llenar panel de resultados
+    const todos = [...(data.errores_lexicos||[]),(data.errores_sintacticos||[]),
+                   ...(data.errores_semanticos||[]),(data.errores_ejecucion||[])];
+
+    // Tokens
+    const tokWrap = document.getElementById(`rpane-${n}-tokens`);
+    tokWrap.innerHTML = `<div class="mini-table">${buildTokensHTML(data.tokens||[])}</div>`;
+
+    // AST
+    renderAST(data.ast, `rast-${n}`);
+
+    // Diagnósticos
+    document.getElementById(`rpane-${n}-diag`).innerHTML = buildDiagHTML(data);
+
+    // Salida
+    const salidaWrap = document.getElementById(`rpane-${n}-salida`);
+    if (data.salida && data.salida.length) {
+      salidaWrap.innerHTML = data.salida.map(l =>
+        `<div class="output-line" style="padding:2px 0">>> ${escHtml(l)}</div>`).join('');
+    } else if (todos.length) {
+      salidaWrap.innerHTML = todos.map(e =>
+        `<div class="err-row err-syn" style="margin:2px 0"><span class="err-msg">${escHtml(e)}</span></div>`).join('');
+    } else {
+      salidaWrap.innerHTML = '<div class="output-empty">Sin salida.</div>';
+    }
+
+    // Mostrar panel de resultados y abrir el caso
+    document.getElementById('resblock-'+n).classList.add('show');
+    document.getElementById('body-'+n).classList.add('show');
+    document.getElementById('chev-'+n).classList.add('open');
+
+    renderStats();
+    if (data.guardado_en_db) document.getElementById('firebase-dot').classList.add('ok');
+  } catch(e) {
+    estadosCasos[n] = 'fail';
+  } finally {
+    btn.disabled = false; btn.textContent = '▶ Ejecutar';
+  }
+}
+
+function filtrarCasos(cat, el) {
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderCasos(cat);
+}
+
+function renderStats() {
+  const wrap = document.getElementById('pruebas-stats');
+  const cats = ['Válido','Léxico','Sintáctico','Semántico','Ejecución'];
+  const colors = [
+    {num:'var(--green)',bg:'var(--green-bg)'},
+    {num:'var(--amber)',bg:'var(--amber-bg)'},
+    {num:'var(--red)',  bg:'var(--red-bg)'},
+    {num:'var(--pink)', bg:'var(--pink-bg)'},
+    {num:'var(--blue)', bg:'var(--blue-light)'},
+  ];
+  wrap.innerHTML = cats.map((cat,i) => {
+    const total = todosLosCasos.filter(c => c.categoria===cat).length;
+    const ok    = todosLosCasos.filter(c => c.categoria===cat && estadosCasos[c.n]==='ok').length;
+    const exec  = todosLosCasos.filter(c => c.categoria===cat && estadosCasos[c.n]!==null).length;
+    return `<div class="pstat" style="background:${colors[i].bg}">
+      <div class="pstat-num" style="color:${colors[i].num}">${exec?ok+'/'+exec:'0'}</div>
+      <div class="pstat-lbl" style="color:${colors[i].num}">${cat} (${total})</div>
+    </div>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════════════
+// HISTORIAL
+// ════════════════════════════════════════════════════════════════
+async function cargarHistorial() {
+  const wrap = document.getElementById('historial-content');
+  wrap.innerHTML = '<div class="empty-msg">Cargando...</div>';
+  try {
+    const resp = await fetch('/historial');
+    const data = await resp.json();
+    if (!data.mongo_activo) {
+      wrap.innerHTML = `<div class="empty-msg">MongoDB no está configurado.<br>
+        <small style="color:var(--gray);margin-top:6px;display:block">
+        Revisa la variable MONGO_URI.</small></div>`;
+      return;
+    }
+    if (!data.registros.length) {
+      wrap.innerHTML = '<div class="empty-msg">No hay registros aún.</div>'; return;
+    }
+    wrap.innerHTML = data.registros.map(r => {
+      const icon = r.tipo === 'prueba' ? '🧪' : '💾';
+      const label = r.tipo === 'prueba'
+        ? `Prueba #${r.caso_n} — ${escHtml(r.caso_nombre||'')}` 
+        : escHtml(r.codigo||'');
+      const t = r.timestamp ? new Date(r.timestamp).toLocaleString('es-CO') : '—';
+      return `<div class="hist-row">
+        <span class="hist-icon">${icon}</span>
+        <span class="hist-code">${label}</span>
+        <span class="hist-time">${t}</span>
+        <span class="hist-badge ${r.tiene_errores?'hb-err':'hb-ok'}">${r.tiene_errores?'Error':'OK'}</span>
+      </div>`;
+    }).join('');
+  } catch(e) {
+    wrap.innerHTML = '<div class="empty-msg">Error cargando historial.</div>';
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+// UTILIDADES
+// ════════════════════════════════════════════════════════════════
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+                  .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ════════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  updateLineNumbers();
+  cargarCasos();
+});
+</script>
+</body>
+</html>
